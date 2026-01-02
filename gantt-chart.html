@@ -1,0 +1,1638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project Gantt Chart</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <style>
+    :root {
+      --color-primary: #A34869;
+      --color-dark: #5a5a5a;
+      --color-bg: #FFFFFF;
+      --color-row-alt: #FAFAFA;
+      --color-border: #E0E0E0;
+      --color-text: #1a1a1a;
+      --color-text-light: #666;
+      --color-project-header: #364958;
+      --week-width: 60px;
+      --name-width: 280px;
+      --row-height: 48px;
+      --header-year-height: 28px;
+      --header-month-height: 36px;
+      --header-week-height: 44px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif;
+      background: #f5f5f5;
+      color: var(--color-text);
+      line-height: 1.5;
+    }
+
+    /* ==================== TOOLBAR ==================== */
+    .toolbar {
+      background: var(--color-dark);
+      color: white;
+      padding: 16px 24px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+
+    .toolbar button {
+      background: white;
+      color: var(--color-dark);
+      border: none;
+      padding: 10px 18px;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .toolbar button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    }
+
+    .toolbar .separator {
+      width: 1px;
+      height: 24px;
+      background: rgba(255,255,255,0.3);
+      margin: 0 8px;
+    }
+
+    .toolbar .filename-display {
+      margin-left: auto;
+      font-size: 14px;
+      font-weight: 500;
+      padding: 8px 16px;
+      background: rgba(255,255,255,0.15);
+      border-radius: 6px;
+      max-width: 300px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* ==================== MAIN CONTAINER ==================== */
+    .container {
+      background: white;
+      margin: 24px;
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      overflow: hidden;
+    }
+
+    /* ==================== GANTT GRID ==================== */
+    .gantt-scroll-container {
+      overflow-x: auto;
+      overflow-y: auto;
+      max-height: calc(100vh - 180px);
+    }
+
+    .gantt-grid {
+      display: grid;
+      min-width: max-content;
+    }
+
+    /* ==================== STICKY NAME COLUMN ==================== */
+    .name-cell {
+      position: sticky;
+      left: 0;
+      z-index: 20;
+      background: white;
+      width: var(--name-width);
+      min-width: var(--name-width);
+      border-right: 2px solid #ccc;
+      border-bottom: 1px solid var(--color-border);
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+    }
+
+    /* ==================== HEADER ROWS ==================== */
+    .header-cell {
+      background: #f8f9fa;
+      border-bottom: 1px solid var(--color-border);
+      border-right: 1px solid var(--color-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--color-text);
+    }
+
+    .header-name-cell {
+      position: sticky;
+      left: 0;
+      z-index: 30;
+      background: #f8f9fa;
+      width: var(--name-width);
+      min-width: var(--name-width);
+      border-right: 2px solid #ccc;
+      border-bottom: 1px solid var(--color-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      font-weight: 500;
+      color: #555;
+    }
+
+    .year-cell {
+      height: var(--header-year-height);
+      font-size: 13px;
+      font-weight: 500;
+      color: #888;
+      letter-spacing: 0.5px;
+    }
+
+    .month-cell {
+      height: var(--header-month-height);
+      font-size: 14px;
+    }
+
+    .week-cell-header {
+      height: var(--header-week-height);
+      font-size: 11px;
+      color: var(--color-text-light);
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .week-cell-header small {
+      color: #999;
+      font-size: 10px;
+    }
+
+    /* ==================== DATA ROWS ==================== */
+    .week-cell {
+      width: var(--week-width);
+      min-width: var(--week-width);
+      height: var(--row-height);
+      border-bottom: 1px solid var(--color-border);
+      border-right: 1px solid var(--color-border);
+      position: relative;
+      background: white;
+    }
+
+    .data-row {
+      display: contents;
+    }
+
+    .data-row:hover .name-cell,
+    .data-row:hover .week-cell {
+      background: var(--color-row-alt);
+    }
+
+    /* ==================== PROJECT ROWS ==================== */
+    .project-row .name-cell,
+    .project-row .week-cell {
+      background: var(--color-project-header);
+    }
+
+    .project-row:hover .name-cell,
+    .project-row:hover .week-cell {
+      background: var(--color-project-header);
+    }
+
+    .project-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      color: white;
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    .collapse-btn {
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 4px;
+      font-size: 12px;
+      color: #fff;
+      transition: transform 0.2s ease;
+    }
+
+    .collapse-btn.collapsed {
+      transform: rotate(-90deg);
+    }
+
+    .project-name {
+      flex: 1;
+      cursor: text;
+      padding: 4px 8px;
+      border-radius: 4px;
+      transition: background 0.15s ease;
+    }
+
+    .project-name:hover {
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .add-btn-container {
+      position: relative;
+    }
+
+    .add-btn {
+      background: rgba(255, 255, 255, 0.2);
+      color: white;
+      border: none;
+      padding: 6px 14px;
+      border-radius: 4px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .add-btn:hover {
+      background: rgba(255, 255, 255, 0.3);
+    }
+
+    .add-dropdown {
+      display: none;
+      position: fixed;
+      background: white;
+      border-radius: 6px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      z-index: 10000;
+      min-width: 120px;
+    }
+
+    .add-dropdown.active {
+      display: block;
+    }
+
+    .add-dropdown button {
+      width: 100%;
+      background: none;
+      border: none;
+      padding: 10px 16px;
+      text-align: left;
+      cursor: pointer;
+      color: #1a1a1a;
+      font-size: 13px;
+    }
+
+    .add-dropdown button:first-child {
+      border-radius: 6px 6px 0 0;
+    }
+
+    .add-dropdown button:last-child {
+      border-radius: 0 0 6px 6px;
+    }
+
+    .add-dropdown button:hover {
+      background: var(--color-row-alt);
+    }
+
+    .delete-project-btn {
+      background: none;
+      border: none;
+      color: #ff8a8a;
+      cursor: pointer;
+      padding: 4px 8px;
+      font-size: 16px;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    .project-row:hover .delete-project-btn {
+      opacity: 1;
+    }
+
+    /* ==================== TASK & MILESTONE NAMES ==================== */
+    .task-name, .milestone-name {
+      padding-left: 12px;
+      font-size: 13px;
+      color: var(--color-text);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 4px 8px 4px 12px;
+      border-radius: 4px;
+      transition: background 0.15s ease;
+    }
+
+    .task-name:hover, .milestone-name:hover {
+      background: rgba(135, 129, 119, 0.08);
+    }
+
+    .drag-handle {
+      cursor: grab;
+      color: #999;
+      font-size: 14px;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    .task-name:hover .drag-handle,
+    .milestone-name:hover .drag-handle {
+      opacity: 1;
+    }
+
+    .milestone-name {
+      font-style: italic;
+      color: var(--color-text-light);
+    }
+
+    .milestone-name::before {
+      content: '◆';
+      color: var(--color-project-header);
+      font-size: 12px;
+      font-style: normal;
+    }
+
+    .delete-task-btn, .delete-milestone-btn {
+      background: none;
+      border: none;
+      color: #dc3545;
+      cursor: pointer;
+      padding: 2px 6px;
+      font-size: 14px;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      margin-left: auto;
+    }
+
+    .task-name:hover .delete-task-btn,
+    .milestone-name:hover .delete-milestone-btn {
+      opacity: 1;
+    }
+
+    .dragging-row .name-cell,
+    .dragging-row .week-cell {
+      opacity: 0.5;
+      background: #e3f2fd !important;
+    }
+
+    /* ==================== TASK BARS ==================== */
+    .task-bar {
+      position: absolute;
+      height: 28px;
+      top: 50%;
+      transform: translateY(-50%);
+      border-radius: 6px;
+      cursor: move;
+      transition: box-shadow 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      color: white;
+      font-weight: 500;
+      user-select: none;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      z-index: 5;
+    }
+
+    .task-bar:hover {
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      z-index: 10;
+    }
+
+    .task-bar.dragging {
+      opacity: 0.7;
+      cursor: grabbing;
+      z-index: 20;
+    }
+
+    .resize-handle {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 8px;
+      cursor: ew-resize;
+      z-index: 5;
+    }
+
+    .resize-handle.left { left: 0; }
+    .resize-handle.right { right: 0; }
+
+    /* ==================== MILESTONE MARKER ==================== */
+    .milestone-marker {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%) translateX(-50%) rotate(45deg);
+      width: 16px;
+      height: 16px;
+      background: var(--color-project-header);
+      cursor: pointer;
+      z-index: 6;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+      transition: all 0.2s ease;
+    }
+
+    .milestone-marker:hover {
+      width: 20px;
+      height: 20px;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.3);
+      z-index: 11;
+    }
+
+    /* ==================== ADD PROJECT ROW ==================== */
+    .add-project-row {
+      display: contents;
+    }
+
+    .add-project-row .name-cell {
+      border-top: 2px solid #a1a1a1;
+      border-bottom: none;
+      padding: 16px 12px;
+      grid-column: 1;
+    }
+
+    .add-project-btn {
+      background: var(--color-project-header);
+      color: white;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+    }
+
+    .add-project-btn:hover {
+      background: #2a3a47;
+      transform: translateY(-2px);
+      box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+    }
+
+    /* ==================== EDITABLE TEXT ==================== */
+    .editable {
+      outline: none;
+      border: 2px solid transparent;
+      border-radius: 4px;
+      padding: 2px 6px;
+      transition: all 0.15s ease;
+    }
+
+    .editable:focus {
+      background: #fffbea;
+      border-color: var(--color-primary);
+    }
+
+    /* ==================== TOOLTIP ==================== */
+    .tooltip {
+      position: fixed;
+      background: rgba(0,0,0,0.9);
+      color: white;
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-size: 12px;
+      pointer-events: none;
+      z-index: 10000;
+      white-space: pre-line;
+      line-height: 1.6;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+      max-width: 300px;
+    }
+
+    .tooltip.visible {
+      opacity: 1;
+    }
+
+    /* ==================== MODALS ==================== */
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 10000;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal.active {
+      display: flex;
+    }
+
+    .modal-content {
+      background: white;
+      padding: 32px;
+      border-radius: 12px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+      min-width: 400px;
+      max-width: 90vw;
+    }
+
+    .modal-content h2 {
+      margin: 0 0 24px 0;
+      font-size: 20px;
+      color: var(--color-text);
+    }
+
+    .modal-content label {
+      display: block;
+      margin-bottom: 8px;
+      font-weight: 500;
+      font-size: 14px;
+    }
+
+    .modal-content input,
+    .modal-content textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 2px solid var(--color-border);
+      border-radius: 6px;
+      font-size: 14px;
+      margin-bottom: 16px;
+      transition: border-color 0.2s ease;
+      font-family: inherit;
+    }
+
+    .modal-content textarea {
+      resize: vertical;
+      min-height: 80px;
+    }
+
+    .modal-content input:focus,
+    .modal-content textarea:focus {
+      outline: none;
+      border-color: var(--color-primary);
+    }
+
+    .modal-buttons {
+      display: flex;
+      gap: 12px;
+      justify-content: flex-end;
+      margin-top: 24px;
+    }
+
+    .modal-buttons button {
+      padding: 10px 20px;
+      border: none;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .modal-buttons .btn-primary {
+      background: var(--color-primary);
+      color: white;
+    }
+
+    .modal-buttons .btn-primary:hover {
+      background: #8d3d5a;
+    }
+
+    .modal-buttons .btn-secondary {
+      background: #e9ecef;
+      color: var(--color-text);
+    }
+
+    .modal-buttons .btn-secondary:hover {
+      background: #d3d6d9;
+    }
+
+    /* ==================== RESPONSIVE ==================== */
+    @media (max-width: 768px) {
+      :root {
+        --week-width: 50px;
+        --name-width: 200px;
+        --row-height: 44px;
+      }
+
+      .toolbar {
+        padding: 12px 16px;
+      }
+
+      .toolbar button {
+        padding: 8px 14px;
+        font-size: 13px;
+      }
+
+      .container {
+        margin: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<div class="toolbar">
+  <button onclick="app.newFile()">📄 New</button>
+  <button onclick="app.openFile()">📂 Open</button>
+  <button onclick="app.save()">💾 Save</button>
+  <button onclick="app.saveAs()">💾 Save As</button>
+  <div class="separator"></div>
+  <button onclick="app.exportCSV()">📊 Export CSV</button>
+  <button onclick="app.exportPDF()">📄 Export PDF</button>
+  <button onclick="app.exportImage()">🖼️ Export Image</button>
+  <div class="filename-display" id="filenameDisplay">Untitled</div>
+</div>
+
+<div class="container">
+  <div class="gantt-scroll-container">
+    <div id="gantt" class="gantt-grid"></div>
+  </div>
+</div>
+
+<div id="tooltip" class="tooltip"></div>
+
+<div id="taskModal" class="modal">
+  <div class="modal-content">
+    <h2>Edit Task</h2>
+    <label>Start Date</label>
+    <input type="date" id="taskStartDate">
+    <label>End Date</label>
+    <input type="date" id="taskEndDate">
+    <label>Task Color</label>
+    <input type="color" id="taskColor">
+    <label>Notes</label>
+    <textarea id="taskNotes" placeholder="Optional notes..."></textarea>
+    <div class="modal-buttons">
+      <button class="btn-secondary" onclick="app.closeTaskModal()">Cancel</button>
+      <button class="btn-primary" onclick="app.saveTaskDates()">Save</button>
+    </div>
+  </div>
+</div>
+
+<div id="milestoneModal" class="modal">
+  <div class="modal-content">
+    <h2 id="milestoneModalTitle">Add Milestone</h2>
+    <label>Title *</label>
+    <input type="text" id="milestoneTitle" placeholder="e.g., Sprint 3 End" required>
+    <label>Date *</label>
+    <input type="date" id="milestoneDate" required>
+    <label>Color</label>
+    <input type="color" id="milestoneColor" value="#364958">
+    <label>Notes</label>
+    <textarea id="milestoneNotes" placeholder="Optional notes..."></textarea>
+    <div class="modal-buttons">
+      <button class="btn-secondary" onclick="app.closeMilestoneModal()">Cancel</button>
+      <button class="btn-primary" onclick="app.saveMilestone()">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const app = {
+    data: { projects: [], tasks: [], milestones: [] },
+    months: [],
+    weeks: [],
+    weekWidth: 60,
+
+    // Drag state
+    currentDragTask: null,
+    dragStartX: 0,
+    dragStartDate: null,
+    hasDragged: false,
+    resizeTask: null,
+    resizeEdge: null,
+
+    // Edit state
+    editingTask: null,
+    editingMilestone: null,
+    editingMilestoneProject: null,
+
+    // Reorder drag state
+    draggedItem: null,
+    draggedItemType: null,
+    draggedItemProject: null,
+
+    // File state
+    currentFileHandle: null,
+    currentFileName: 'Untitled',
+    hasUnsavedChanges: false,
+    activeDropdownProject: null,
+
+    init() {
+      this.loadData();
+      this.render();
+      this.attachEventListeners();
+      this.updateFilenameDisplay();
+    },
+
+    // ==================== DATA MANAGEMENT ====================
+
+    loadData() {
+      const saved = localStorage.getItem('ganttDataV3');
+      if (saved) {
+        this.data = JSON.parse(saved);
+        if (!this.data.milestones) this.data.milestones = [];
+      } else {
+        this.loadDefaultData();
+      }
+    },
+
+    loadDefaultData() {
+      this.data = {
+        projects: [
+          { id: 'p1', name: 'Project 1', collapsed: false },
+          { id: 'p2', name: 'Project 2', collapsed: false }
+        ],
+        tasks: [
+          { id: 't1', name: 'Task 1', project: 'p1', start: '2026-01-05', end: '2026-02-14', color: '#55828b', order: 0 },
+          { id: 't2', name: 'Task 2', project: 'p1', start: '2025-12-22', end: '2026-02-28', color: '#55828b', order: 1 },
+          { id: 't3', name: 'Task 1', project: 'p2', start: '2026-02-10', end: '2026-03-20', color: '#7db09d', order: 0 }
+        ],
+        milestones: [
+          { id: 'm1', title: 'Milestone 1', date: '2026-03-25', color: '#364958', notes: '', project: 'p2', order: 1 }
+        ]
+      };
+    },
+
+    saveData() {
+      localStorage.setItem('ganttDataV3', JSON.stringify(this.data));
+      this.markUnsaved();
+    },
+
+    // ==================== FILE OPERATIONS ====================
+
+    updateFilenameDisplay() {
+      const display = document.getElementById('filenameDisplay');
+      display.textContent = this.currentFileName + (this.hasUnsavedChanges ? ' •' : '');
+    },
+
+    markUnsaved() {
+      this.hasUnsavedChanges = true;
+      this.updateFilenameDisplay();
+    },
+
+    markSaved() {
+      this.hasUnsavedChanges = false;
+      this.updateFilenameDisplay();
+    },
+
+    isFileSystemSupported() {
+      return 'showSaveFilePicker' in window;
+    },
+
+    async newFile() {
+      if (this.hasUnsavedChanges && !confirm('You have unsaved changes. Start a new file anyway?')) return;
+      this.loadDefaultData();
+      this.currentFileHandle = null;
+      this.currentFileName = 'Untitled';
+      this.hasUnsavedChanges = false;
+      localStorage.removeItem('ganttDataV3');
+      this.render();
+      this.updateFilenameDisplay();
+    },
+
+    async openFile() {
+      if (this.hasUnsavedChanges && !confirm('You have unsaved changes. Open a different file anyway?')) return;
+
+      if (this.isFileSystemSupported()) {
+        try {
+          const [fileHandle] = await window.showOpenFilePicker({
+            types: [{ description: 'Gantt Chart Files', accept: { 'application/json': ['.json'] } }],
+            multiple: false
+          });
+          const file = await fileHandle.getFile();
+          this.data = JSON.parse(await file.text());
+          if (!this.data.milestones) this.data.milestones = [];
+          this.currentFileHandle = fileHandle;
+          this.currentFileName = fileHandle.name;
+          this.hasUnsavedChanges = false;
+          localStorage.setItem('ganttDataV3', JSON.stringify(this.data));
+          this.render();
+          this.updateFilenameDisplay();
+        } catch (err) {
+          if (err.name !== 'AbortError') alert('Error opening file.');
+        }
+      } else {
+        this.openFileFallback();
+      }
+    },
+
+    openFileFallback() {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.json';
+      input.onchange = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          try {
+            this.data = JSON.parse(event.target.result);
+            if (!this.data.milestones) this.data.milestones = [];
+            this.currentFileName = file.name;
+            this.hasUnsavedChanges = false;
+            localStorage.setItem('ganttDataV3', JSON.stringify(this.data));
+            this.render();
+            this.updateFilenameDisplay();
+          } catch (err) {
+            alert('Error reading file.');
+          }
+        };
+        reader.readAsText(file);
+      };
+      input.click();
+    },
+
+    async save() {
+      if (this.currentFileHandle && this.isFileSystemSupported()) {
+        try {
+          const writable = await this.currentFileHandle.createWritable();
+          await writable.write(JSON.stringify(this.data, null, 2));
+          await writable.close();
+          this.markSaved();
+        } catch (err) {
+          this.saveAs();
+        }
+      } else {
+        this.saveAs();
+      }
+    },
+
+    async saveAs() {
+      if (this.isFileSystemSupported()) {
+        try {
+          const fileHandle = await window.showSaveFilePicker({
+            suggestedName: 'gantt-chart.json',
+            types: [{ description: 'Gantt Chart Files', accept: { 'application/json': ['.json'] } }]
+          });
+          const writable = await fileHandle.createWritable();
+          await writable.write(JSON.stringify(this.data, null, 2));
+          await writable.close();
+          this.currentFileHandle = fileHandle;
+          this.currentFileName = fileHandle.name;
+          this.markSaved();
+        } catch (err) {
+          if (err.name !== 'AbortError') alert('Error saving file.');
+        }
+      } else {
+        this.saveAsFallback();
+      }
+    },
+
+    saveAsFallback() {
+      const blob = new Blob([JSON.stringify(this.data, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'gantt-chart.json';
+      a.click();
+      URL.revokeObjectURL(a.href);
+      this.currentFileName = 'gantt-chart.json';
+      this.markSaved();
+    },
+
+    // ==================== CALENDAR GENERATION ====================
+
+    generateCalendar() {
+      const allDates = [];
+      this.data.tasks.forEach(t => {
+        allDates.push(new Date(t.start), new Date(t.end));
+      });
+      this.data.milestones.forEach(m => {
+        allDates.push(new Date(m.date));
+      });
+
+      let minDate, maxDate;
+      if (allDates.length > 0) {
+        minDate = new Date(Math.min(...allDates));
+        maxDate = new Date(Math.max(...allDates));
+      } else {
+        minDate = new Date(2025, 11, 1);
+        maxDate = new Date(2026, 2, 31);
+      }
+
+      const minAllowed = new Date(2025, 11, 1);
+      if (minDate < minAllowed) minDate = minAllowed;
+
+      minDate = new Date(minDate.getFullYear(), minDate.getMonth(), 1);
+      maxDate = new Date(maxDate.getFullYear(), maxDate.getMonth() + 2, 0);
+
+      this.months = [];
+      this.weeks = [];
+      let currentDate = new Date(minDate);
+      let globalWeekIndex = 0;
+
+      while (currentDate <= maxDate) {
+        const year = currentDate.getFullYear();
+        const month = currentDate.getMonth();
+        const monthName = currentDate.toLocaleDateString('en-US', { month: 'short' });
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+        const monthWeeks = [];
+        let weekNum = 1;
+        let dayStart = 1;
+
+        while (dayStart <= daysInMonth) {
+          const dayEnd = Math.min(dayStart + 6, daysInMonth);
+          const week = {
+            globalIndex: globalWeekIndex,
+            year, month, weekNum, dayStart, dayEnd,
+            startDate: new Date(year, month, dayStart),
+            endDate: new Date(year, month, dayEnd, 23, 59, 59)
+          };
+          monthWeeks.push(week);
+          this.weeks.push(week);
+          globalWeekIndex++;
+          weekNum++;
+          dayStart = dayEnd + 1;
+        }
+
+        this.months.push({ year, month, monthName, weeks: monthWeeks, weekCount: monthWeeks.length });
+        currentDate = new Date(year, month + 1, 1);
+      }
+
+      return { months: this.months, weeks: this.weeks };
+    },
+
+    getWeekIndexForDate(date) {
+      const d = new Date(date);
+      for (let i = 0; i < this.weeks.length; i++) {
+        if (d >= this.weeks[i].startDate && d <= this.weeks[i].endDate) return i;
+      }
+      return d < this.weeks[0].startDate ? 0 : this.weeks.length - 1;
+    },
+
+    calculateTaskPosition(task) {
+      const startDate = new Date(task.start);
+      const endDate = new Date(task.end);
+      const startWeekIdx = this.getWeekIndexForDate(startDate);
+      const endWeekIdx = this.getWeekIndexForDate(endDate);
+      const startWeek = this.weeks[startWeekIdx];
+      const endWeek = this.weeks[endWeekIdx];
+
+      const startDay = startDate.getDate();
+      const daysFromWeekStart = startDay - startWeek.dayStart;
+      const weekDays = startWeek.dayEnd - startWeek.dayStart + 1;
+      const leftOffsetPercent = (daysFromWeekStart / weekDays) * 100;
+
+      const endDay = endDate.getDate();
+      const daysToEndOfEndWeek = endWeek.dayEnd - endDay;
+      const endWeekDays = endWeek.dayEnd - endWeek.dayStart + 1;
+      const weeksSpanned = endWeekIdx - startWeekIdx + 1;
+
+      const startOffsetPx = (daysFromWeekStart / weekDays) * this.weekWidth;
+      const endUnusedPx = (daysToEndOfEndWeek / endWeekDays) * this.weekWidth;
+      const totalWidthPx = (weeksSpanned * this.weekWidth) - startOffsetPx - endUnusedPx;
+
+      return { startWeekIdx, endWeekIdx, leftOffsetPercent, widthPx: Math.max(totalWidthPx, 20) };
+    },
+
+    calculateMilestonePosition(milestone) {
+      const date = new Date(milestone.date);
+      const weekIdx = this.getWeekIndexForDate(date);
+      const week = this.weeks[weekIdx];
+      const day = date.getDate();
+      const daysFromWeekStart = day - week.dayStart;
+      const weekDays = week.dayEnd - week.dayStart + 1;
+      return { weekIdx, leftOffsetPercent: (daysFromWeekStart / weekDays) * 100 };
+    },
+
+    // ==================== RENDERING ====================
+
+    render() {
+      const gantt = document.getElementById('gantt');
+      const { months, weeks } = this.generateCalendar();
+      const totalWeeks = weeks.length;
+
+      // Set grid columns: name column + week columns
+      gantt.style.gridTemplateColumns = `var(--name-width) repeat(${totalWeeks}, var(--week-width))`;
+
+      // Build years data
+      const years = {};
+      months.forEach(m => {
+        if (!years[m.year]) years[m.year] = { year: m.year, weekCount: 0 };
+        years[m.year].weekCount += m.weekCount;
+      });
+      const yearList = Object.values(years);
+
+      let html = '';
+
+      // === HEADER ROW 1: Years ===
+      html += `<div class="header-name-cell" style="grid-row: span 3;">Projects / Tasks</div>`;
+      yearList.forEach(y => {
+        html += `<div class="header-cell year-cell" style="grid-column: span ${y.weekCount};">${y.year}</div>`;
+      });
+
+      // === HEADER ROW 2: Months ===
+      months.forEach(m => {
+        html += `<div class="header-cell month-cell" style="grid-column: span ${m.weekCount};">${m.monthName}</div>`;
+      });
+
+      // === HEADER ROW 3: Weeks ===
+      weeks.forEach(w => {
+        html += `<div class="header-cell week-cell-header">W${w.weekNum}<small>(${w.dayStart}-${w.dayEnd})</small></div>`;
+      });
+
+      // === DATA ROWS ===
+      this.data.projects.forEach((project, projectIndex) => {
+        const projectTasks = this.data.tasks.filter(t => t.project === project.id).sort((a, b) => (a.order || 0) - (b.order || 0));
+        const projectMilestones = this.data.milestones.filter(m => m.project === project.id).sort((a, b) => (a.order || 0) - (b.order || 0));
+        const projectColors = ['#55828B', '#7db09d', '#3B6064'];
+        const projectColor = projectColors[projectIndex % projectColors.length];
+
+        // Project header row
+        html += `<div class="data-row project-row" data-project="${project.id}">`;
+        html += `<div class="name-cell">`;
+        html += `<div class="project-header">`;
+        html += `<button class="collapse-btn ${project.collapsed ? 'collapsed' : ''}" onclick="app.toggleProject('${project.id}')">▼</button>`;
+        html += `<span class="project-name editable" contenteditable="true" data-project-id="${project.id}" onblur="app.updateProjectName(this)">${project.name}</span>`;
+        html += `<div class="add-btn-container"><button class="add-btn" onclick="app.toggleAddDropdown('${project.id}', event)">Add ▾</button></div>`;
+        html += `<button class="delete-project-btn" onclick="app.deleteProject('${project.id}')">×</button>`;
+        html += `</div></div>`;
+        for (let i = 0; i < totalWeeks; i++) {
+          html += `<div class="week-cell"></div>`;
+        }
+        html += `</div>`;
+
+        if (!project.collapsed) {
+          // Combine and sort items
+          const items = [
+            ...projectTasks.map(t => ({ type: 'task', data: t, order: t.order || 0 })),
+            ...projectMilestones.map(m => ({ type: 'milestone', data: m, order: m.order || 0 }))
+          ].sort((a, b) => a.order - b.order);
+
+          items.forEach(item => {
+            if (item.type === 'task') {
+              const task = item.data;
+              const pos = this.calculateTaskPosition(task);
+
+              html += `<div class="data-row" data-task="${task.id}">`;
+              html += `<div class="name-cell">`;
+              html += `<div class="task-name" onclick="app.openTaskModal('${task.id}')" draggable="true" ondragstart="app.startItemDrag(event, '${task.id}', 'task', '${project.id}')" ondragover="app.itemDragOver(event)" ondrop="app.itemDrop(event, '${task.id}', 'task', '${project.id}')">`;
+              html += `<span class="drag-handle">⋮⋮</span>`;
+              html += `<span class="editable" contenteditable="true" data-task-id="${task.id}" onblur="app.updateTaskName(this)" onclick="event.stopPropagation();">${task.name}</span>`;
+              html += `<button class="delete-task-btn" onclick="event.stopPropagation(); app.deleteTask('${task.id}')">×</button>`;
+              html += `</div></div>`;
+
+              for (let i = 0; i < totalWeeks; i++) {
+                html += `<div class="week-cell" data-week-idx="${i}">`;
+                if (i === pos.startWeekIdx) {
+                  html += `<div class="task-bar" data-task-id="${task.id}" style="left: ${pos.leftOffsetPercent}%; width: ${pos.widthPx}px; background: ${task.color || projectColor};" onmousedown="app.startDrag(event, '${task.id}')" onmouseenter="app.showTooltip(event, '${task.id}', 'task')" onmouseleave="app.hideTooltip()">`;
+                  html += `<div class="resize-handle left" onmousedown="app.startResize(event, '${task.id}', 'left')"></div>`;
+                  html += `<div class="resize-handle right" onmousedown="app.startResize(event, '${task.id}', 'right')"></div>`;
+                  html += `</div>`;
+                }
+                html += `</div>`;
+              }
+              html += `</div>`;
+
+            } else {
+              const milestone = item.data;
+              const pos = this.calculateMilestonePosition(milestone);
+
+              html += `<div class="data-row" data-milestone="${milestone.id}">`;
+              html += `<div class="name-cell">`;
+              html += `<div class="milestone-name" onclick="app.openMilestoneModal('${milestone.id}', '${project.id}')" draggable="true" ondragstart="app.startItemDrag(event, '${milestone.id}', 'milestone', '${project.id}')" ondragover="app.itemDragOver(event)" ondrop="app.itemDrop(event, '${milestone.id}', 'milestone', '${project.id}')">`;
+              html += `<span class="drag-handle">⋮⋮</span>`;
+              html += `<span class="editable" contenteditable="true" data-milestone-id="${milestone.id}" onblur="app.updateMilestoneName(this)" onclick="event.stopPropagation();">${milestone.title}</span>`;
+              html += `<button class="delete-milestone-btn" onclick="event.stopPropagation(); app.deleteMilestone('${milestone.id}')">×</button>`;
+              html += `</div></div>`;
+
+              for (let i = 0; i < totalWeeks; i++) {
+                html += `<div class="week-cell" data-week-idx="${i}">`;
+                if (i === pos.weekIdx) {
+                  html += `<div class="milestone-marker" data-milestone-id="${milestone.id}" style="left: ${pos.leftOffsetPercent}%; background: ${milestone.color || '#364958'};" onclick="app.openMilestoneModal('${milestone.id}', '${project.id}')" onmouseenter="app.showTooltip(event, '${milestone.id}', 'milestone')" onmouseleave="app.hideTooltip()"></div>`;
+                }
+                html += `</div>`;
+              }
+              html += `</div>`;
+            }
+          });
+        }
+      });
+
+      // Add Project row - only the name cell, no week cells
+      html += `<div class="data-row add-project-row">`;
+      html += `<div class="name-cell"><button class="add-project-btn" onclick="app.addProject()">➕ Add Project</button></div>`;
+      html += `</div>`;
+
+      gantt.innerHTML = html;
+    },
+
+    // ==================== PROJECT/TASK/MILESTONE OPERATIONS ====================
+
+    toggleProject(projectId) {
+      const project = this.data.projects.find(p => p.id === projectId);
+      if (project) {
+        project.collapsed = !project.collapsed;
+        this.saveData();
+        this.render();
+      }
+    },
+
+    addProject() {
+      this.data.projects.push({
+        id: 'p' + Date.now(),
+        name: `Project ${this.data.projects.length + 1}`,
+        collapsed: false
+      });
+      this.saveData();
+      this.render();
+    },
+
+    deleteProject(projectId) {
+      if (confirm('Delete this project and all its tasks and milestones?')) {
+        this.data.projects = this.data.projects.filter(p => p.id !== projectId);
+        this.data.tasks = this.data.tasks.filter(t => t.project !== projectId);
+        this.data.milestones = this.data.milestones.filter(m => m.project !== projectId);
+        this.saveData();
+        this.render();
+      }
+    },
+
+    updateProjectName(element) {
+      const project = this.data.projects.find(p => p.id === element.dataset.projectId);
+      if (project) {
+        project.name = element.textContent.trim();
+        this.saveData();
+      }
+    },
+
+    closeDropdown() {
+      const dropdown = document.getElementById('active-dropdown');
+      if (dropdown) dropdown.remove();
+      this.activeDropdownProject = null;
+    },
+
+    toggleAddDropdown(projectId, event) {
+      event.stopPropagation();
+      const rect = event.currentTarget.getBoundingClientRect();
+
+      if (this.activeDropdownProject === projectId) {
+        this.closeDropdown();
+        return;
+      }
+
+      this.closeDropdown();
+      this.activeDropdownProject = projectId;
+
+      const dropdown = document.createElement('div');
+      dropdown.id = 'active-dropdown';
+      dropdown.className = 'add-dropdown active';
+      dropdown.innerHTML = `
+      <button onclick="app.addTask('${projectId}')">Task</button>
+      <button onclick="app.addMilestone('${projectId}')">Milestone</button>
+    `;
+      dropdown.style.top = (rect.bottom + 4) + 'px';
+      dropdown.style.left = rect.left + 'px';
+      document.body.appendChild(dropdown);
+    },
+
+    addTask(projectId) {
+      this.closeDropdown();
+      const projectTasks = this.data.tasks.filter(t => t.project === projectId);
+      const projectMilestones = this.data.milestones.filter(m => m.project === projectId);
+      const maxOrder = Math.max(...projectTasks.map(t => t.order || 0), ...projectMilestones.map(m => m.order || 0), -1);
+
+      const today = new Date();
+      const start = new Date(Math.max(today, new Date(2025, 11, 1)));
+      const end = new Date(start);
+      end.setDate(end.getDate() + 14);
+
+      const projectIndex = this.data.projects.findIndex(p => p.id === projectId);
+      const defaultColors = ['#55828b', '#7db09d', '#3B6064'];
+
+      this.data.tasks.push({
+        id: 't' + Date.now(),
+        name: `Task ${projectTasks.length + 1}`,
+        project: projectId,
+        start: this.formatDate(start),
+        end: this.formatDate(end),
+        color: defaultColors[projectIndex % defaultColors.length],
+        order: maxOrder + 1
+      });
+      this.saveData();
+      this.render();
+    },
+
+    deleteTask(taskId) {
+      if (confirm('Delete this task?')) {
+        this.data.tasks = this.data.tasks.filter(t => t.id !== taskId);
+        this.saveData();
+        this.render();
+      }
+    },
+
+    updateTaskName(element) {
+      const task = this.data.tasks.find(t => t.id === element.dataset.taskId);
+      if (task) {
+        task.name = element.textContent.trim();
+        this.saveData();
+      }
+    },
+
+    addMilestone(projectId) {
+      this.closeDropdown();
+      this.editingMilestone = null;
+      this.editingMilestoneProject = projectId;
+      document.getElementById('milestoneModalTitle').textContent = 'Add Milestone';
+      document.getElementById('milestoneTitle').value = '';
+      document.getElementById('milestoneDate').value = this.formatDate(new Date());
+      document.getElementById('milestoneColor').value = '#364958';
+      document.getElementById('milestoneNotes').value = '';
+      document.getElementById('milestoneModal').classList.add('active');
+    },
+
+    deleteMilestone(milestoneId) {
+      if (confirm('Delete this milestone?')) {
+        this.data.milestones = this.data.milestones.filter(m => m.id !== milestoneId);
+        this.saveData();
+        this.render();
+      }
+    },
+
+    updateMilestoneName(element) {
+      const milestone = this.data.milestones.find(m => m.id === element.dataset.milestoneId);
+      if (milestone) {
+        milestone.title = element.textContent.trim();
+        this.saveData();
+      }
+    },
+
+    // ==================== MODALS ====================
+
+    openTaskModal(taskId) {
+      const task = this.data.tasks.find(t => t.id === taskId);
+      if (!task) return;
+      this.editingTask = taskId;
+      document.getElementById('taskStartDate').value = task.start;
+      document.getElementById('taskEndDate').value = task.end;
+      document.getElementById('taskColor').value = task.color || '#A34869';
+      document.getElementById('taskNotes').value = task.notes || '';
+      document.getElementById('taskModal').classList.add('active');
+    },
+
+    closeTaskModal() {
+      document.getElementById('taskModal').classList.remove('active');
+      this.editingTask = null;
+    },
+
+    saveTaskDates() {
+      const task = this.data.tasks.find(t => t.id === this.editingTask);
+      if (!task) return;
+      task.start = document.getElementById('taskStartDate').value;
+      task.end = document.getElementById('taskEndDate').value;
+      task.color = document.getElementById('taskColor').value;
+      task.notes = document.getElementById('taskNotes').value.trim();
+      this.saveData();
+      this.render();
+      this.closeTaskModal();
+    },
+
+    openMilestoneModal(milestoneId, projectId) {
+      const milestone = this.data.milestones.find(m => m.id === milestoneId);
+      if (!milestone) return;
+      this.editingMilestone = milestoneId;
+      this.editingMilestoneProject = projectId;
+      document.getElementById('milestoneModalTitle').textContent = 'Edit Milestone';
+      document.getElementById('milestoneTitle').value = milestone.title;
+      document.getElementById('milestoneDate').value = milestone.date;
+      document.getElementById('milestoneColor').value = milestone.color || '#364958';
+      document.getElementById('milestoneNotes').value = milestone.notes || '';
+      document.getElementById('milestoneModal').classList.add('active');
+    },
+
+    closeMilestoneModal() {
+      document.getElementById('milestoneModal').classList.remove('active');
+      this.editingMilestone = null;
+      this.editingMilestoneProject = null;
+    },
+
+    saveMilestone() {
+      const title = document.getElementById('milestoneTitle').value.trim();
+      const date = document.getElementById('milestoneDate').value;
+      const color = document.getElementById('milestoneColor').value;
+      const notes = document.getElementById('milestoneNotes').value.trim();
+
+      if (!title || !date) {
+        alert('Title and Date are required.');
+        return;
+      }
+
+      if (this.editingMilestone) {
+        const milestone = this.data.milestones.find(m => m.id === this.editingMilestone);
+        if (milestone) {
+          milestone.title = title;
+          milestone.date = date;
+          milestone.color = color;
+          milestone.notes = notes;
+        }
+      } else {
+        const projectMilestones = this.data.milestones.filter(m => m.project === this.editingMilestoneProject);
+        const projectTasks = this.data.tasks.filter(t => t.project === this.editingMilestoneProject);
+        const maxOrder = Math.max(...projectMilestones.map(m => m.order || 0), ...projectTasks.map(t => t.order || 0), -1);
+
+        this.data.milestones.push({
+          id: 'm' + Date.now(),
+          title, date, color, notes,
+          project: this.editingMilestoneProject,
+          order: maxOrder + 1
+        });
+      }
+
+      this.saveData();
+      this.render();
+      this.closeMilestoneModal();
+    },
+
+    // ==================== DRAG & RESIZE (TASK BARS) ====================
+
+    startDrag(event, taskId) {
+      if (event.target.classList.contains('resize-handle')) return;
+      event.preventDefault();
+
+      this.currentDragTask = taskId;
+      const task = this.data.tasks.find(t => t.id === taskId);
+      this.dragStartDate = new Date(task.start);
+      this.dragStartX = event.pageX;
+      this.hasDragged = false;
+
+      event.currentTarget.classList.add('dragging');
+      document.addEventListener('mousemove', this.handleDrag);
+      document.addEventListener('mouseup', this.endDrag);
+    },
+
+    handleDrag: (event) => {
+      if (!app.currentDragTask) return;
+      const deltaX = event.pageX - app.dragStartX;
+      if (Math.abs(deltaX) > 5) app.hasDragged = true;
+
+      const task = app.data.tasks.find(t => t.id === app.currentDragTask);
+      const daysMoved = Math.round(deltaX / (app.weekWidth / 7));
+
+      if (daysMoved !== 0 && app.hasDragged) {
+        const duration = (new Date(task.end) - new Date(task.start)) / (24*60*60*1000);
+        const newStart = new Date(app.dragStartDate);
+        newStart.setDate(newStart.getDate() + daysMoved);
+        const newEnd = new Date(newStart);
+        newEnd.setDate(newEnd.getDate() + duration);
+        task.start = app.formatDate(newStart);
+        task.end = app.formatDate(newEnd);
+        app.render();
+      }
+    },
+
+    endDrag: () => {
+      if (app.currentDragTask) {
+        const taskId = app.currentDragTask;
+        const wasDragged = app.hasDragged;
+        app.currentDragTask = null;
+        app.hasDragged = false;
+        document.removeEventListener('mousemove', app.handleDrag);
+        document.removeEventListener('mouseup', app.endDrag);
+
+        if (wasDragged) {
+          app.saveData();
+          app.render();
+        } else {
+          app.render();
+          app.openTaskModal(taskId);
+        }
+      }
+    },
+
+    startResize(event, taskId, edge) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.resizeTask = taskId;
+      this.resizeEdge = edge;
+      this.dragStartX = event.pageX;
+      document.addEventListener('mousemove', this.handleResize);
+      document.addEventListener('mouseup', this.endResize);
+    },
+
+    handleResize: (event) => {
+      if (!app.resizeTask) return;
+      const task = app.data.tasks.find(t => t.id === app.resizeTask);
+      const deltaX = event.pageX - app.dragStartX;
+      const daysMoved = Math.round(deltaX / (app.weekWidth / 7));
+
+      if (daysMoved !== 0) {
+        if (app.resizeEdge === 'left') {
+          const newStart = new Date(task.start);
+          newStart.setDate(newStart.getDate() + daysMoved);
+          if (newStart < new Date(task.end)) task.start = app.formatDate(newStart);
+        } else {
+          const newEnd = new Date(task.end);
+          newEnd.setDate(newEnd.getDate() + daysMoved);
+          if (newEnd > new Date(task.start)) task.end = app.formatDate(newEnd);
+        }
+        app.dragStartX = event.pageX;
+        app.render();
+      }
+    },
+
+    endResize: () => {
+      if (app.resizeTask) {
+        app.resizeTask = null;
+        app.resizeEdge = null;
+        app.saveData();
+        app.render();
+        document.removeEventListener('mousemove', app.handleResize);
+        document.removeEventListener('mouseup', app.endResize);
+      }
+    },
+
+    // ==================== DRAG TO REORDER ====================
+
+    startItemDrag(event, itemId, itemType, projectId) {
+      this.draggedItem = itemId;
+      this.draggedItemType = itemType;
+      this.draggedItemProject = projectId;
+      event.dataTransfer.effectAllowed = 'move';
+
+      const row = event.target.closest('.data-row');
+      if (row) row.classList.add('dragging-row');
+    },
+
+    itemDragOver(event) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+    },
+
+    itemDrop(event, targetItemId, targetItemType, targetProjectId) {
+      event.preventDefault();
+      if (!this.draggedItem || this.draggedItemProject !== targetProjectId) {
+        this.clearDragState();
+        return;
+      }
+
+      const projectTasks = this.data.tasks.filter(t => t.project === targetProjectId);
+      const projectMilestones = this.data.milestones.filter(m => m.project === targetProjectId);
+
+      const items = [
+        ...projectTasks.map(t => ({ type: 'task', id: t.id, data: t, order: t.order || 0 })),
+        ...projectMilestones.map(m => ({ type: 'milestone', id: m.id, data: m, order: m.order || 0 }))
+      ].sort((a, b) => a.order - b.order);
+
+      const draggedIdx = items.findIndex(i => i.id === this.draggedItem && i.type === this.draggedItemType);
+      const targetIdx = items.findIndex(i => i.id === targetItemId && i.type === targetItemType);
+
+      if (draggedIdx === -1 || targetIdx === -1 || draggedIdx === targetIdx) {
+        this.clearDragState();
+        return;
+      }
+
+      const [removed] = items.splice(draggedIdx, 1);
+      items.splice(targetIdx, 0, removed);
+      items.forEach((item, idx) => item.data.order = idx);
+
+      this.saveData();
+      this.render();
+      this.clearDragState();
+    },
+
+    clearDragState() {
+      this.draggedItem = null;
+      this.draggedItemType = null;
+      this.draggedItemProject = null;
+      document.querySelectorAll('.dragging-row').forEach(el => el.classList.remove('dragging-row'));
+    },
+
+    // ==================== TOOLTIP ====================
+
+    showTooltip(event, id, type) {
+      const tooltip = document.getElementById('tooltip');
+      let content = '';
+
+      if (type === 'task') {
+        const task = this.data.tasks.find(t => t.id === id);
+        if (!task) return;
+        const startDate = new Date(task.start).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+        const endDate = new Date(task.end).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+        const duration = Math.round((new Date(task.end) - new Date(task.start)) / (24*60*60*1000)) + 1;
+        content = `<strong>${task.name}</strong>\nStart: ${startDate}\nEnd: ${endDate}\nDuration: ${duration} day${duration !== 1 ? 's' : ''}`;
+        if (task.notes) content += `\nNotes: ${task.notes}`;
+      } else {
+        const milestone = this.data.milestones.find(m => m.id === id);
+        if (!milestone) return;
+        const date = new Date(milestone.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+        content = `<strong>${milestone.title}</strong>\nDate: ${date}`;
+        if (milestone.notes) content += `\nNotes: ${milestone.notes}`;
+      }
+
+      tooltip.innerHTML = content;
+      tooltip.style.left = (event.pageX + 10) + 'px';
+      tooltip.style.top = (event.pageY + 10) + 'px';
+      tooltip.classList.add('visible');
+    },
+
+    hideTooltip() {
+      document.getElementById('tooltip').classList.remove('visible');
+    },
+
+    // ==================== UTILITIES ====================
+
+    formatDate(date) {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    },
+
+    // ==================== EXPORT ====================
+
+    exportCSV() {
+      let csv = 'Project,Type,Name,Start Date,End Date,Color,Notes\n';
+      this.data.projects.forEach(project => {
+        this.data.tasks.filter(t => t.project === project.id).forEach(task => {
+          const notes = (task.notes || '').replace(/"/g, '""');
+          csv += `"${project.name}","Task","${task.name}","${task.start}","${task.end}","${task.color || ''}","${notes}"\n`;
+        });
+        this.data.milestones.filter(m => m.project === project.id).forEach(milestone => {
+          const notes = (milestone.notes || '').replace(/"/g, '""');
+          csv += `"${project.name}","Milestone","${milestone.title}","${milestone.date}","${milestone.date}","${milestone.color || ''}","${notes}"\n`;
+        });
+      });
+
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `gantt-chart-${Date.now()}.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    },
+
+    exportPDF() {
+      window.print();
+    },
+
+    async exportImage() {
+      const container = document.querySelector('.gantt-scroll-container');
+      const gantt = document.getElementById('gantt');
+      const originalMaxHeight = container.style.maxHeight;
+      const originalOverflow = container.style.overflow;
+
+      container.style.maxHeight = 'none';
+      container.style.overflow = 'visible';
+
+      try {
+        const canvas = await html2canvas(gantt, {
+          backgroundColor: '#ffffff',
+          scale: 2,
+          useCORS: true,
+          logging: false
+        });
+        const link = document.createElement('a');
+        link.download = `gantt-chart-${Date.now()}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+      } catch (err) {
+        console.error('Export failed:', err);
+        alert('Image export failed. Please try using your browser\'s screenshot feature.');
+      } finally {
+        container.style.maxHeight = originalMaxHeight;
+        container.style.overflow = originalOverflow;
+      }
+    },
+
+    // ==================== EVENT LISTENERS ====================
+
+    attachEventListeners() {
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('.add-btn-container') && !e.target.closest('#active-dropdown')) {
+          this.closeDropdown();
+        }
+        if (!e.target.classList.contains('editable')) {
+          document.querySelectorAll('.editable').forEach(el => el.blur());
+        }
+      });
+
+      document.getElementById('taskModal').addEventListener('click', (e) => {
+        if (e.target.id === 'taskModal') this.closeTaskModal();
+      });
+
+      document.getElementById('milestoneModal').addEventListener('click', (e) => {
+        if (e.target.id === 'milestoneModal') this.closeMilestoneModal();
+      });
+
+      document.addEventListener('dragend', () => this.clearDragState());
+    }
+  };
+
+  window.addEventListener('DOMContentLoaded', () => app.init());
+</script>
+</body>
+</html>'

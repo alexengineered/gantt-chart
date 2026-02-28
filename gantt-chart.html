@@ -1520,15 +1520,15 @@
       if (type === 'task') {
         const task = this.data.tasks.find(t => t.id === id);
         if (!task) return;
-        const startDate = new Date(task.start).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
-        const endDate = new Date(task.end).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
-        const duration = Math.round((new Date(task.end) - new Date(task.start)) / (24*60*60*1000)) + 1;
+        const startDate = app.parseLocalDate(task.start).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+        const endDate = app.parseLocalDate(task.end).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+        const duration = Math.round((app.parseLocalDate(task.end) - app.parseLocalDate(task.start)) / (24*60*60*1000)) + 1;
         content = `<strong>${task.name}</strong>\nStart: ${startDate}\nEnd: ${endDate}\nDuration: ${duration} day${duration !== 1 ? 's' : ''}`;
         if (task.notes) content += `\nNotes: ${task.notes}`;
       } else {
         const milestone = this.data.milestones.find(m => m.id === id);
         if (!milestone) return;
-        const date = new Date(milestone.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+        const date = app.parseLocalDate(milestone.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
         content = `<strong>${milestone.title}</strong>\nDate: ${date}`;
         if (milestone.notes) content += `\nNotes: ${milestone.notes}`;
       }
@@ -1550,6 +1550,10 @@
       const month = String(date.getMonth() + 1).padStart(2, '0');
       const day = String(date.getDate()).padStart(2, '0');
       return `${year}-${month}-${day}`;
+    },
+    parseLocalDate(dateStr) {
+      const [year, month, day] = dateStr.split('-').map(Number);
+      return new Date(year, month - 1, day);
     },
 
     // ==================== EXPORT ====================
@@ -1635,4 +1639,5 @@
   window.addEventListener('DOMContentLoaded', () => app.init());
 </script>
 </body>
+
 </html>'
